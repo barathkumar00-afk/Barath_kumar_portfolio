@@ -1,436 +1,651 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import Lenis from 'lenis';
+import { gsap } from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { copy, media, projects, site, skills, timeline } from './content.js';
+import { useReducedMotion } from './lib/useReducedMotion';
+import Preloader from './components/Preloader';
+import Cursor from './components/Cursor';
+import Header from './components/Header';
+import ProjectCanvas from './components/ProjectCanvas';
 import {
-  Activity,
-  ArrowDown,
-  ArrowDownRight,
+  ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
-  BrainCircuit,
-  BriefcaseBusiness,
-  Check,
-  ChevronDown,
-  Code2,
-  Cpu,
-  ExternalLink,
-  Gauge,
-  GitBranch,
-  GraduationCap,
-  Mail,
-  Menu,
-  Pause,
-  Radio,
-  X,
-} from 'lucide-react'
-import type { LocationId } from './WorldScene'
-import './App.css'
+  CheckIcon,
+  CopyIcon,
+} from './components/Icons';
 
-const WorldScene = lazy(() => import('./WorldScene'))
+const ThermalField = lazy(() => import('./components/ThermalField'));
 
-const projectData = {
-  firevision: {
-    id: 'firevision',
-    name: 'FireVision AI',
-    title: 'TinyML-Based Predictive Fire Risk Detection and Smart Prevention System',
-    description:
-      'An AI and IoT-based project focused on monitoring environmental conditions and identifying potential fire risks using sensor data and machine learning.',
-    tagline: 'Predict. Prevent. Protect.',
-    technologies: ['Python', 'Machine Learning', 'ESP32', 'DHT22', 'MQ-2 Gas Sensor', 'Streamlit', 'Computer Vision experimentation'],
-    repository: 'https://github.com/Aswin-GB/firevisionai',
-    visual: 'sensor',
-  },
-  'brain-disease': {
-    id: 'brain-disease',
-    name: 'Brain Disease AI',
-    title: 'Brain Disease AI',
-    description:
-      'An AI-focused research and development project exploring brain disease-related data and machine learning approaches.',
-    technologies: ['Python', 'FastAPI', 'NumPy', 'Pandas', 'FAISS'],
-    repository: 'https://github.com/barathkumar00-afk/mmai-papers',
-    disclaimer: 'Research and development project; not clinically validated or intended for medical diagnosis.',
-    visual: 'research',
-  },
-  'smart-queue': {
-    id: 'smart-queue',
-    name: 'Smart Queue Management System',
-    title: 'Smart Queue Management System',
-    description:
-      'A Java-based digital queue management application that manages queue tokens and different user roles.',
-    technologies: ['Java', 'JavaFX', 'FXML', 'CSS', 'MySQL', 'JDBC', 'Maven'],
-    features: ['USER, STAFF, and ADMIN roles', 'Digital queue token generation', 'Queue management workflow'],
-    visual: 'queue',
-  },
-} as const
+gsap.registerPlugin(ScrollTrigger);
 
-type ProjectId = keyof typeof projectData
-type Project = (typeof projectData)[ProjectId]
-
-const skillGroups = [
-  {
-    title: 'Programming and data',
-    icon: Code2,
-    skills: ['Python', 'Java', 'NumPy', 'Pandas', 'Matplotlib'],
-  },
-  {
-    title: 'Machine learning',
-    icon: BrainCircuit,
-    skills: ['Regression fundamentals', 'Data preprocessing', 'Exploratory Data Analysis', 'Model evaluation', 'Scikit-learn'],
-  },
-  {
-    title: 'Development and tools',
-    icon: Cpu,
-    skills: ['Git', 'GitHub', 'Streamlit', 'FastAPI', 'JavaFX', 'MySQL', 'JDBC'],
-  },
-]
-
-const navigation = [
-  { href: '#world', label: 'Home' },
-  { href: '#about', label: 'About' },
-  { href: '#skills', label: 'Skills' },
-  { href: '#projects', label: 'Projects' },
-  { href: '#education', label: 'Education' },
-  { href: '#contact', label: 'Contact' },
-]
-
-function ProjectArtwork({ project }: { project: Project }) {
-  if (project.visual === 'sensor') {
-    return (
-      <div className="project-artwork artwork-sensor" role="img" aria-label="Illustrative sensor-to-model system diagram, not a project screenshot">
-        <div className="sensor-inputs">
-          <span><Activity size={18} /> Temperature</span>
-          <span><Radio size={18} /> Gas sensor</span>
-          <span><Cpu size={18} /> ESP32</span>
-        </div>
-        <div className="sensor-flow" aria-hidden="true"><i /><i /><i /><i /></div>
-        <div className="sensor-model"><BrainCircuit size={25} /><span>Risk model</span></div>
-        <div className="artwork-caption">System concept / sensor data to risk indication</div>
-      </div>
-    )
+function formatLocalTime(): string {
+  try {
+    return new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }).format(new Date());
+  } catch {
+    return '--:--:--';
   }
-
-  if (project.visual === 'research') {
-    return (
-      <div className="project-artwork artwork-research" role="img" aria-label="Abstract research data and retrieval pipeline concept, not a clinical visualization">
-        <div className="research-field" aria-hidden="true">
-          <i /><i /><i /><i /><i /><i /><i /><i /><i />
-        </div>
-        <div className="research-pipeline">
-          <span>Source data</span><ArrowUpRight size={15} /><span>Embeddings</span>
-          <ArrowUpRight size={15} /><span>Retrieval</span>
-        </div>
-        <div className="artwork-caption">Research concept / data and retrieval flow</div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="project-artwork artwork-queue" role="img" aria-label="Illustrative queue management interface concept, not a project screenshot">
-      <div className="queue-window">
-        <div className="queue-window-top"><span>Queue desk</span><span>Role access</span></div>
-        <div className="queue-roles">
-          <span><i />USER</span><span><i />STAFF</span><span><i />ADMIN</span>
-        </div>
-        <div className="queue-flow">
-          <span>Issue token</span><ArrowUpRight size={15} /><span>Manage queue</span>
-          <ArrowUpRight size={15} /><span>Serve next</span>
-        </div>
-      </div>
-      <div className="artwork-caption">Interface concept / role-based queue workflow</div>
-    </div>
-  )
 }
 
-function ProjectDetails({ project, compact = false }: { project: Project; compact?: boolean }) {
-  return (
-    <>
-      <p className="project-description">{project.description}</p>
-      {'tagline' in project && <p className="project-tagline">{project.tagline}</p>}
-      {'disclaimer' in project && <p className="project-disclaimer">{project.disclaimer}</p>}
-      <h4 className="detail-label">Technologies</h4>
-      <ul className="technology-list">
-        {project.technologies.map((technology) => <li key={technology}>{technology}</li>)}
-      </ul>
-      {'features' in project && (
-        <>
-          <h4 className="detail-label">Features</h4>
-          <ul className="feature-list">
-            {project.features.map((feature) => <li key={feature}><Check size={15} />{feature}</li>)}
-          </ul>
-        </>
-      )}
-      {!compact && 'repository' in project && (
-        <a className="repository-link" href={project.repository} target="_blank" rel="noreferrer">
-          <GitBranch size={17} /> View project on GitHub <ExternalLink size={14} />
-        </a>
-      )}
-    </>
-  )
-}
+export default function App() {
+  const reducedMotion = useReducedMotion();
+  const [preloaded, setPreloaded] = useState(reducedMotion);
+  const [activeChannel, setActiveChannel] = useState(0);
+  const [activeProject, setActiveProject] = useState(0);
+  const [copied, setCopied] = useState(false);
+  const [localTime, setLocalTime] = useState(formatLocalTime);
 
-function LocationPanel({ location, onClose }: { location: LocationId; onClose: () => void }) {
-  const closeRef = useRef<HTMLButtonElement>(null)
+  const lenisRef = useRef<Lenis | null>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const emailBtnRef = useRef<HTMLButtonElement>(null);
 
+  const handlePreloadDone = useCallback(() => {
+    setPreloaded(true);
+  }, []);
+
+  // Live IST clock
   useEffect(() => {
-    closeRef.current?.focus()
-  }, [location])
+    const id = window.setInterval(() => {
+      setLocalTime(formatLocalTime());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
 
-  let title = 'Barath Kumar'
-  let content = (
-    <>
-      <p className="panel-lede">Second-year B.Tech student specializing in Artificial Intelligence and Machine Learning.</p>
-      <p>I enjoy working with machine learning, Python, problem-solving, and building practical AI applications.</p>
-      <div className="panel-fact"><span>Current CGPA</span><strong>8.54 / 10</strong></div>
-    </>
-  )
-
-  if (location === 'skills') {
-    title = 'Skills and tools'
-    content = (
-      <div className="panel-skill-groups">
-        {skillGroups.map((group) => {
-          const Icon = group.icon
-          return <div key={group.title}><h3><Icon size={17} />{group.title}</h3><p>{group.skills.join(' · ')}</p></div>
-        })}
-      </div>
-    )
-  } else if (location === 'firevision' || location === 'brain-disease' || location === 'smart-queue') {
-    const project = projectData[location]
-    title = project.name
-    content = <ProjectDetails project={project} />
-  } else if (location === 'education') {
-    title = 'Learning observatory'
-    content = (
-      <>
-        <p className="panel-lede">B.Tech — Artificial Intelligence and Machine Learning</p>
-        <div className="panel-fact"><span>Year</span><strong>Second year</strong></div>
-        <div className="panel-fact"><span>Current CGPA</span><strong>8.54 / 10</strong></div>
-        <div className="panel-fact"><span>Graduation year</span><strong>2029</strong></div>
-      </>
-    )
-  } else if (location === 'contact') {
-    title = 'Find me online'
-    content = (
-      <div className="panel-links">
-        <a href="mailto:barathkumareswaran@gmail.com"><Mail size={17} />barathkumareswaran@gmail.com</a>
-        <a href="https://github.com/barathkumar00-afk" target="_blank" rel="noreferrer"><GitBranch size={17} />GitHub profile<ExternalLink size={14} /></a>
-        <a href="https://www.linkedin.com/in/barath-kumar-e-65512b446/" target="_blank" rel="noreferrer"><BriefcaseBusiness size={17} />LinkedIn profile<ExternalLink size={14} /></a>
-      </div>
-    )
-  }
-
-  return (
-    <aside className="location-panel" role="dialog" aria-modal="false" aria-labelledby="location-panel-title">
-      <div className="panel-topline"><span>Campus location</span><span>FIELD NOTE / 01</span></div>
-      <button className="panel-close" type="button" onClick={onClose} ref={closeRef} aria-label="Close location panel"><X size={19} /></button>
-      <h2 id="location-panel-title">{title}</h2>
-      <div className="panel-content">{content}</div>
-      <span className="panel-footnote">Barath’s AI World</span>
-    </aside>
-  )
-}
-
-function App() {
-  const [activeLocation, setActiveLocation] = useState<LocationId | null>(null)
-  const [, setNearbyLocation] = useState<LocationId | null>(null)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [lowQuality, setLowQuality] = useState(false)
-  const [quietMode, setQuietMode] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-
+  // Lenis + GSAP ScrollTrigger
   useEffect(() => {
-    if (!activeLocation) return
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setActiveLocation(null)
+    if (reducedMotion) return;
+
+    const lenis = new Lenis({
+      duration: 1.1,
+      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      smoothWheel: true,
+    });
+    lenisRef.current = lenis;
+
+    lenis.on('scroll', ScrollTrigger.update);
+
+    const onTick = (time: number) => {
+      lenis.raf(time * 1000);
+    };
+    gsap.ticker.add(onTick);
+    gsap.ticker.lagSmoothing(0);
+
+    const ctx = gsap.context(() => {
+      // Hero entrance
+      gsap.from('.hero-reveal', {
+        y: 24,
+        opacity: 0,
+        duration: 0.75,
+        stagger: 0.08,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+      });
+
+      // About paragraphs
+      gsap.from('.about-reveal', {
+        y: 28,
+        opacity: 0,
+        duration: 0.7,
+        stagger: 0.1,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '#about',
+          start: 'top 78%',
+          once: true,
+        },
+      });
+
+      // Skills panel
+      gsap.from('.skills-reveal', {
+        y: 24,
+        opacity: 0,
+        duration: 0.65,
+        stagger: 0.08,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '#skills',
+          start: 'top 78%',
+          once: true,
+        },
+      });
+
+      // Timeline vertical trace + rows
+      gsap.from('.timeline-line-fill', {
+        scaleY: 0,
+        transformOrigin: 'top center',
+        duration: 0.9,
+        ease: 'power2.out',
+        scrollTrigger: {
+          trigger: '#experience',
+          start: 'top 76%',
+          once: true,
+        },
+      });
+
+      gsap.from('.timeline-row', {
+        x: -20,
+        opacity: 0,
+        duration: 0.6,
+        stagger: 0.12,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '#experience',
+          start: 'top 76%',
+          once: true,
+        },
+      });
+
+      // Projects showcase
+      gsap.from('.projects-reveal', {
+        y: 28,
+        opacity: 0,
+        duration: 0.7,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '#projects',
+          start: 'top 78%',
+          once: true,
+        },
+      });
+
+      // Contact finale
+      gsap.from('.contact-reveal', {
+        y: 30,
+        opacity: 0,
+        duration: 0.75,
+        stagger: 0.09,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '#contact',
+          start: 'top 80%',
+          once: true,
+        },
+      });
+    }, mainRef);
+
+    return () => {
+      ctx.revert();
+      gsap.ticker.remove(onTick);
+      lenis.destroy();
+      lenisRef.current = null;
+    };
+  }, [reducedMotion]);
+
+  const handleNavigate = (href: string) => {
+    if (href === '#top') {
+      if (lenisRef.current && !reducedMotion) {
+        lenisRef.current.scrollTo(0);
+      } else {
+        window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
+      }
+      return;
     }
-    window.addEventListener('keydown', closeOnEscape)
-    return () => window.removeEventListener('keydown', closeOnEscape)
-  }, [activeLocation])
 
-  function closeMenu() {
-    setMenuOpen(false)
-  }
+    const target = document.querySelector(href);
+    if (!target) return;
+    if (lenisRef.current && !reducedMotion) {
+      lenisRef.current.scrollTo(target as HTMLElement, { offset: -72 });
+    } else {
+      target.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
+    }
+  };
+
+  const handleChannelKeyDown = (e: React.KeyboardEvent, idx: number) => {
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      setActiveChannel((idx + 1) % skills.length);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setActiveChannel((idx - 1 + skills.length) % skills.length);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      setActiveChannel(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      setActiveChannel(skills.length - 1);
+    }
+  };
+
+  const handleCopyEmail = async () => {
+    try {
+      await navigator.clipboard.writeText(site.email);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2200);
+    } catch {
+      window.location.href = `mailto:${site.email}`;
+    }
+  };
+
+  const handleMagneticMove = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (reducedMotion || !emailBtnRef.current) return;
+    const rect = emailBtnRef.current.getBoundingClientRect();
+    const dx = (e.clientX - (rect.left + rect.width / 2)) * 0.18;
+    const dy = (e.clientY - (rect.top + rect.height / 2)) * 0.18;
+    emailBtnRef.current.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+  };
+
+  const handleMagneticLeave = () => {
+    if (!emailBtnRef.current) return;
+    emailBtnRef.current.style.transform = 'translate3d(0, 0, 0)';
+  };
+
+  const currentSkillGroup = skills[activeChannel];
+  const currentProject = projects[activeProject];
 
   return (
-    <>
-      <a className="skip-link" href="#about">Skip to portfolio content</a>
-      <header className="site-header" id="top">
-        <a className="wordmark" href="#world" onClick={closeMenu} aria-label="Barath Kumar, home">
-          <span className="wordmark-mark" aria-hidden="true">BK</span>
-          <span>Barath Kumar</span>
-        </a>
-        <button
-          className="menu-toggle"
-          type="button"
-          aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
-          aria-expanded={menuOpen}
-          aria-controls="site-navigation"
-          onClick={() => setMenuOpen((open) => !open)}
-        >
-          {menuOpen ? <X size={20} /> : <Menu size={20} />}
-        </button>
-        <nav className={`site-navigation${menuOpen ? ' is-open' : ''}`} id="site-navigation" aria-label="Main navigation">
-          {navigation.map((item) => <a href={item.href} key={item.href} onClick={closeMenu}>{item.label}</a>)}
-        </nav>
-      </header>
+    <div id="top" className="site-shell">
+      <a href="#main-content" className="skip-link">
+        {copy.skip}
+      </a>
 
-      <main>
-        <section className="world-experience" id="world" aria-labelledby="hero-title">
-          <Suspense fallback={<div className="world-loading" role="status">Preparing the campus</div>}>
-            <WorldScene
-              lowQuality={lowQuality}
-              quietMode={quietMode}
-              onInteract={setActiveLocation}
-              onNearby={setNearbyLocation}
-            />
-          </Suspense>
-          <div className="hero-shade" aria-hidden="true" />
-          <div className="hero-intro">
-            <p className="hero-overline"><span />Student developer / AI + ML</p>
-            <h1 id="hero-title">Hi, I’m <span>Barath Kumar</span></h1>
-            <p className="hero-description">
-              An Artificial Intelligence and Machine Learning student who enjoys turning ideas into practical technology.
-            </p>
-            <p className="hero-education">B.Tech · Artificial Intelligence and Machine Learning · Second year</p>
-            <div className="hero-actions">
-              <a className="button button-primary" href="#world" onClick={() => setQuietMode(false)}>
-                Explore My World <ArrowDownRight size={17} />
+      {!preloaded ? (
+        <Preloader reducedMotion={reducedMotion} onComplete={handlePreloadDone} />
+      ) : null}
+
+      <Cursor reducedMotion={reducedMotion} />
+      <Header onNavigate={handleNavigate} />
+
+      <main id="main-content" ref={mainRef}>
+        {/* Hero */}
+        <section className="hero-section" aria-label="Introduction">
+          <div className="hero-backdrop" aria-hidden="true">
+            <Suspense fallback={null}>
+              <ThermalField reducedMotion={reducedMotion} />
+            </Suspense>
+
+            {!reducedMotion ? (
+              <video
+                className="hero-video"
+                autoPlay
+                loop
+                muted
+                playsInline
+                poster={media.heroVideo.poster}
+              >
+                <source src={media.heroVideo.webm} type="video/webm" />
+                <source src={media.heroVideo.mp4} type="video/mp4" />
+              </video>
+            ) : (
+              <img
+                src={media.heroVideo.poster}
+                alt=""
+                className="hero-video"
+              />
+            )}
+            <div className="hero-scrim" />
+          </div>
+
+          <div className="container hero-content">
+            <div className="hero-meta hero-reveal">
+              <span>{site.role}</span>
+              <span className="meta-dot" aria-hidden="true" />
+              <span>{site.education.cgpa} CGPA</span>
+            </div>
+
+            <h1 className="hero-title hero-reveal">{site.name}</h1>
+
+            <p className="hero-bio hero-reveal">{site.bio}</p>
+
+            <div className="hero-actions hero-reveal">
+              <a
+                href="#projects"
+                className="btn-primary"
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleNavigate('#projects');
+                }}
+              >
+                <span>View projects</span>
+                <ArrowRight />
               </a>
-              <a className="button button-secondary" href="#projects">
-                View My Projects <ArrowDown size={16} />
+              <a
+                href="#contact"
+                className="btn-secondary"
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleNavigate('#contact');
+                }}
+              >
+                <span>Get in touch</span>
               </a>
             </div>
-            <div className="hero-cgpa"><span>Current CGPA</span><strong>8.54 / 10</strong></div>
           </div>
-
-          <div className="experience-tools" aria-label="3D experience settings">
-            <button type="button" onClick={() => setQuietMode((quiet) => !quiet)} aria-pressed={quietMode}>
-              {quietMode ? <Activity size={16} /> : <Pause size={16} />}
-              <span>{quietMode ? 'Enable movement' : 'Quiet view'}</span>
-            </button>
-            <button type="button" onClick={() => setLowQuality((low) => !low)} aria-pressed={lowQuality}>
-              <Gauge size={16} /><span>{lowQuality ? 'Low graphics on' : 'Low graphics'}</span>
-            </button>
-          </div>
-
-          <a className="world-scroll" href="#about"><span>Scroll for the readable portfolio</span><ChevronDown size={16} /></a>
-          {activeLocation && <LocationPanel location={activeLocation} onClose={() => setActiveLocation(null)} />}
         </section>
 
-        <section className="about-section content-section" id="about" aria-labelledby="about-title">
-          <div className="section-index"><span>Profile</span><span>01 / 06</span></div>
-          <div className="about-grid">
-            <div>
-              <h2 id="about-title">Building practical ideas, one experiment at a time</h2>
-              <p className="section-lede">
-                I’m Barath Kumar, a second-year B.Tech student specializing in Artificial Intelligence and Machine Learning.
+        {/* About */}
+        <section id="about" className="section" aria-labelledby="about-heading">
+          <div className="container split-grid">
+            <div className="split-left about-reveal">
+              <h2 id="about-heading" className="section-title">
+                Small systems, real constraints.
+              </h2>
+
+              <dl className="fact-card">
+                <div className="fact-row">
+                  <dt>Program</dt>
+                  <dd>{site.education.degree}</dd>
+                </div>
+                <div className="fact-row">
+                  <dt>Standing</dt>
+                  <dd>{site.education.year}</dd>
+                </div>
+                <div className="fact-row">
+                  <dt>CGPA</dt>
+                  <dd>{site.education.cgpa}</dd>
+                </div>
+                <div className="fact-row">
+                  <dt>Graduation</dt>
+                  <dd>{site.education.graduation}</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div className="split-right">
+              {site.about.map((paragraph, index) => (
+                <p key={index} className="about-paragraph about-reveal">
+                  {paragraph}
+                </p>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Skills */}
+        <section id="skills" className="section" aria-labelledby="skills-heading">
+          <div className="container">
+            <div className="section-head skills-reveal">
+              <h2 id="skills-heading" className="section-title">
+                The tools I reach for.
+              </h2>
+              <p className="section-note">
+                Three channels across data, modeling, and application delivery.
               </p>
             </div>
-            <div className="about-copy">
-              <p>
-                I’m an aspiring AI/ML engineer interested in machine learning, Python, problem-solving, and building practical AI applications.
-              </p>
-              <p>This portfolio brings together my current skills, academic details, and projects.</p>
-              <div className="academic-snapshot">
-                <GraduationCap size={19} />
-                <span>B.Tech / Artificial Intelligence and Machine Learning</span>
-                <strong>8.54 / 10</strong>
+
+            <div className="skills-shell skills-reveal">
+              <div
+                className="channel-tabs"
+                role="tablist"
+                aria-label="Skill categories"
+              >
+                {skills.map((group, idx) => {
+                  const selected = idx === activeChannel;
+                  return (
+                    <button
+                      key={group.title}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      aria-controls={`skill-panel-${idx}`}
+                      id={`skill-tab-${idx}`}
+                      tabIndex={selected ? 0 : -1}
+                      className={`channel-tab${selected ? ' is-active' : ''}`}
+                      onClick={() => setActiveChannel(idx)}
+                      onKeyDown={(e) => handleChannelKeyDown(e, idx)}
+                    >
+                      <span className="channel-title">{group.title}</span>
+                      <span className="channel-verb">{group.verb}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div
+                id={`skill-panel-${activeChannel}`}
+                role="tabpanel"
+                aria-labelledby={`skill-tab-${activeChannel}`}
+                className="channel-panel"
+              >
+                <p className="channel-panel-verb">{currentSkillGroup.verb}</p>
+                <ul className="skill-list">
+                  {currentSkillGroup.skills.map((item) => (
+                    <li key={item} className="skill-pill">
+                      {item}
+                    </li>
+                  ))}
+                </ul>
               </div>
             </div>
           </div>
         </section>
 
-        <section className="skills-section content-section" id="skills" aria-labelledby="skills-title">
-          <div className="section-index"><span>Skill lab</span><span>02 / 06</span></div>
-          <div className="section-heading">
-            <div><h2 id="skills-title">Tools I’m learning and building with</h2><p>Current technical skills, grouped by the kind of work they support.</p></div>
-            <a className="section-link" href="#projects">See them in my projects <ArrowDownRight size={16} /></a>
-          </div>
-          <div className="skill-groups">
-            {skillGroups.map((group, index) => {
-              const Icon = group.icon
-              return (
-                <article className="skill-group" key={group.title}>
-                  <div className="skill-group-heading"><span>0{index + 1}</span><Icon size={18} /></div>
-                  <h3>{group.title}</h3>
-                  <ul>{group.skills.map((skill) => <li key={skill}>{skill}</li>)}</ul>
-                </article>
-              )
-            })}
+        {/* Education Timeline */}
+        <section
+          id="experience"
+          className="section"
+          aria-labelledby="education-heading"
+        >
+          <div className="container split-grid">
+            <div className="split-left">
+              <h2 id="education-heading" className="section-title">
+                The record so far.
+              </h2>
+              <p className="section-note">
+                Coursework and school, kept strictly factual.
+              </p>
+            </div>
+
+            <div className="split-right timeline-wrap">
+              <div className="timeline-line" aria-hidden="true">
+                <div className="timeline-line-fill" />
+              </div>
+
+              <ol className="timeline-list">
+                {timeline.map((entry) => (
+                  <li key={entry.when} className="timeline-row">
+                    <span className="timeline-dot" aria-hidden="true" />
+                    <span className="timeline-when">{entry.when}</span>
+                    <h3 className="timeline-what">{entry.what}</h3>
+                    <p className="timeline-detail">{entry.detail}</p>
+                  </li>
+                ))}
+              </ol>
+            </div>
           </div>
         </section>
 
-        <section className="projects-section content-section" id="projects" aria-labelledby="projects-title">
-          <div className="section-index"><span>Project island</span><span>03 / 06</span></div>
-          <div className="section-heading project-section-heading">
-            <div><h2 id="projects-title">Projects</h2><p>Experiments and applications I’ve worked on, with scope kept honest.</p></div>
-            <span className="concept-note">Interface diagrams are illustrative, not screenshots</span>
-          </div>
-          <div className="project-cards">
-            {(Object.values(projectData) as Project[]).map((project) => (
-              <article className={`portfolio-project project-${project.visual}`} key={project.id}>
-                <div className="portfolio-project-topline"><span>{project.id === 'firevision' ? '01' : project.id === 'brain-disease' ? '02' : '03'}</span><span>Project</span></div>
-                <ProjectArtwork project={project} />
-                <div className="portfolio-project-copy">
-                  <h3>{project.name}</h3>
-                  {project.id === 'firevision' && <p className="project-long-title">{project.title}</p>}
-                  <ProjectDetails project={project} compact />
-                  <div className="portfolio-project-actions">
-                    {'repository' in project ? (
-                      <a className="repository-link" href={project.repository} target="_blank" rel="noreferrer">
-                        <GitBranch size={16} /> GitHub <ExternalLink size={14} />
-                      </a>
-                    ) : <span className="repository-unlisted">Repository not provided</span>}
-                    <button className="text-action" type="button" onClick={() => setActiveLocation(project.id)}>
-                      Details <ArrowUpRight size={15} />
-                    </button>
+        {/* Projects */}
+        <section
+          id="projects"
+          className="section"
+          aria-labelledby="projects-heading"
+        >
+          <div className="container">
+            <div className="projects-header projects-reveal">
+              <div>
+                <h2 id="projects-heading" className="section-title">
+                  Three builds, scope intact.
+                </h2>
+                <p className="section-note">
+                  Each case links directly to its repository where public.
+                </p>
+              </div>
+
+              <div className="project-controls">
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Previous project"
+                  onClick={() =>
+                    setActiveProject(
+                      (activeProject - 1 + projects.length) % projects.length,
+                    )
+                  }
+                >
+                  <ArrowLeft />
+                </button>
+                <span className="project-counter">
+                  {activeProject + 1} / {projects.length}
+                </span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Next project"
+                  onClick={() =>
+                    setActiveProject((activeProject + 1) % projects.length)
+                  }
+                >
+                  <ArrowRight />
+                </button>
+              </div>
+            </div>
+
+            <article className="project-stage projects-reveal">
+              <div className="project-visual-frame" data-cursor="interactive">
+                <ProjectCanvas
+                  variant={currentProject.visual}
+                  reducedMotion={reducedMotion}
+                />
+              </div>
+
+              <div className="project-body">
+                <div className="project-meta-row">
+                  <span className="project-field">{currentProject.field}</span>
+                  <span className="project-status">{currentProject.status}</span>
+                </div>
+
+                <h3 className="project-name">{currentProject.name}</h3>
+                {currentProject.title !== currentProject.name ? (
+                  <p className="project-subtitle">{currentProject.title}</p>
+                ) : null}
+
+                <p className="project-desc">{currentProject.description}</p>
+
+                {currentProject.features ? (
+                  <ul className="project-features">
+                    {currentProject.features.map((feat) => (
+                      <li key={feat}>{feat}</li>
+                    ))}
+                  </ul>
+                ) : null}
+
+                {currentProject.disclaimer ? (
+                  <p className="project-disclaimer">
+                    {currentProject.disclaimer}
+                  </p>
+                ) : null}
+
+                <ul className="tech-list" aria-label="Technologies used">
+                  {currentProject.technologies.map((tech) => (
+                    <li key={tech} className="tech-tag">
+                      {tech}
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="project-footer">
+                  {currentProject.repository ? (
+                    <a
+                      href={currentProject.repository}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="repo-link"
+                    >
+                      <span>{currentProject.repoLabel ?? 'View repository'}</span>
+                      <ArrowUpRight />
+                    </a>
+                  ) : (
+                    <span className="repo-unavailable">
+                      {currentProject.status}
+                    </span>
+                  )}
+
+                  <div className="project-dots" role="tablist" aria-label="Select project">
+                    {projects.map((proj, idx) => (
+                      <button
+                        key={proj.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={idx === activeProject}
+                        aria-label={proj.name}
+                        className={`project-dot${idx === activeProject ? ' is-active' : ''}`}
+                        onClick={() => setActiveProject(idx)}
+                      />
+                    ))}
                   </div>
                 </div>
-              </article>
-            ))}
+              </div>
+            </article>
           </div>
         </section>
 
-        <section className="education-section content-section" id="education" aria-labelledby="education-title">
-          <div className="section-index"><span>Learning observatory</span><span>04 / 06</span></div>
-          <div className="education-grid">
-            <div className="education-heading">
-              <GraduationCap size={23} />
-              <h2 id="education-title">Education</h2>
-              <p>B.Tech — Artificial Intelligence and Machine Learning</p>
-            </div>
-            <dl className="education-facts">
-              <div><dt>Current year</dt><dd>Second year</dd></div>
-              <div><dt>Current CGPA</dt><dd>8.54 / 10</dd></div>
-              <div><dt>Graduation year</dt><dd>2029</dd></div>
-            </dl>
-            <div className="resume-placeholder">
-              <span>Resume</span>
-              <p>Resume PDF not added yet</p>
-              <small>This section is ready for the real PDF when available</small>
-            </div>
-          </div>
-        </section>
+        {/* Contact */}
+        <section
+          id="contact"
+          className="section contact-section"
+          aria-labelledby="contact-heading"
+        >
+          <div className="container contact-inner">
+            <h2 id="contact-heading" className="contact-title contact-reveal">
+              Make something that works.
+            </h2>
 
-        <section className="contact-section content-section" id="contact" aria-labelledby="contact-title">
-          <div className="section-index"><span>Signal point</span><span>05 / 06</span></div>
-          <div className="contact-grid">
-            <div className="contact-copy">
-              <h2 id="contact-title">Let’s connect</h2>
-              <p>For project conversations, collaboration, or a thoughtful technical question.</p>
+            <p className="contact-note contact-reveal">
+              For project questions, technical discussion, or collaboration,
+              email is the fastest route.
+            </p>
+
+            <div className="contact-actions contact-reveal">
+              <button
+                ref={emailBtnRef}
+                type="button"
+                className="email-magnetic"
+                onClick={handleCopyEmail}
+                onMouseMove={handleMagneticMove}
+                onMouseLeave={handleMagneticLeave}
+              >
+                <span>{copied ? 'Address copied' : site.email}</span>
+                {copied ? <CheckIcon /> : <CopyIcon />}
+              </button>
+
+              <a
+                href={`mailto:${site.email}`}
+                className="btn-secondary"
+              >
+                <span>Open mail client</span>
+                <ArrowUpRight />
+              </a>
             </div>
-            <div className="contact-links">
-              <a href="mailto:barathkumareswaran@gmail.com"><Mail size={18} /><span>Email</span><strong>barathkumareswaran@gmail.com</strong><ArrowUpRight size={16} /></a>
-              <a href="https://github.com/barathkumar00-afk" target="_blank" rel="noreferrer"><GitBranch size={18} /><span>GitHub</span><strong>barathkumar00-afk</strong><ExternalLink size={15} /></a>
-              <a href="https://www.linkedin.com/in/barath-kumar-e-65512b446/" target="_blank" rel="noreferrer"><BriefcaseBusiness size={18} /><span>LinkedIn</span><strong>Barath Kumar E</strong><ExternalLink size={15} /></a>
+
+            <div className="contact-footer-bar contact-reveal">
+              <div className="social-links">
+                <a href={site.github} target="_blank" rel="noreferrer">
+                  <span>GitHub</span>
+                  <ArrowUpRight />
+                </a>
+                <a href={site.linkedin} target="_blank" rel="noreferrer">
+                  <span>LinkedIn</span>
+                  <ArrowUpRight />
+                </a>
+              </div>
+
+              <div className="local-time">
+                <span className="time-label">Local time (IST)</span>
+                <time className="time-value">{localTime}</time>
+              </div>
             </div>
           </div>
         </section>
       </main>
 
       <footer className="site-footer">
-        <a className="wordmark" href="#top"><span className="wordmark-mark" aria-hidden="true">BK</span><span>Barath Kumar</span></a>
-        <span>AI &amp; ML student / portfolio</span>
-        <a href="#top">Back to top <ArrowUpRight size={14} /></a>
+        <div className="container footer-inner">
+          <span>{site.name}</span>
+          <span>{site.role}</span>
+        </div>
       </footer>
-    </>
-  )
+    </div>
+  );
 }
-
-export default App
